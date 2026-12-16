@@ -1,0 +1,33 @@
+/* TenderRadar: dopune uz Bootstrap 5 */
+
+/* Greške validacije u formama (Cake renderuje .error-message i .input.error) */
+.error-message {
+    color: #dc3545;
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+}
+
+.input.error .form-control,
+.input.error .form-select {
+    border-color: #dc3545;
+}
+
+.input.error .form-label {
+    color: #dc3545;
+}
+
+/* Strelice uz kolonu po kojoj je tabela sortirana */
+a.asc::after {
+    content: " \25B2";
+    font-size: 0.7em;
+}
+
+a.desc::after {
+    content: " \25BC";
+    font-size: 0.7em;
+}
+
+/* Dugme "Odjava" je forma (POST), pa ne sme da naruši raspored navigacije */
+.navbar form {
+    margin: 0;
+}

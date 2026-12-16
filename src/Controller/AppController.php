@@ -17,6 +17,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use Cake\Controller\Controller;
+use Cake\Http\Exception\ForbiddenException;
 
 /**
  * Application Controller
@@ -25,6 +26,8 @@ use Cake\Controller\Controller;
  * will inherit them.
  *
  * @link https://book.cakephp.org/5/en/controllers.html#the-app-controller
+ *
+ * @property \Authentication\Controller\Component\AuthenticationComponent $Authentication
  */
 class AppController extends Controller
 {
@@ -43,10 +46,39 @@ class AppController extends Controller
 
         $this->loadComponent('Flash');
 
+        // Svaka akcija zahteva prijavljenog korisnika, osim onih koje
+        // kontroler izričito otvori preko allowUnauthenticated().
+        $this->loadComponent('Authentication.Authentication');
+
         /*
          * Enable the following component for recommended CakePHP form protection settings.
          * see https://book.cakephp.org/5/en/controllers/components/form-protection.html
          */
         //$this->loadComponent('FormProtection');
+    }
+
+    /**
+     * Da li je trenutni korisnik administrator.
+     *
+     * @return bool
+     */
+    protected function isAdmin(): bool
+    {
+        $identity = $this->Authentication->getIdentity();
+
+        return $identity !== null && $identity->get('role') === 'admin';
+    }
+
+    /**
+     * Prekida zahtev (403) ako korisnik nije administrator.
+     *
+     * @return void
+     * @throws \Cake\Http\Exception\ForbiddenException
+     */
+    protected function requireAdmin(): void
+    {
+        if (!$this->isAdmin()) {
+            throw new ForbiddenException('Ova stranica je dostupna samo administratorima.');
+        }
     }
 }

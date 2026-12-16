@@ -23,6 +23,8 @@ use Cake\View\View;
  * Your application's default view class
  *
  * @link https://book.cakephp.org/5/en/views.html#the-app-view
+ *
+ * @property \Authentication\View\Helper\IdentityHelper $Identity
  */
 class AppView extends View
 {
@@ -37,5 +39,13 @@ class AppView extends View
      */
     public function initialize(): void
     {
+        // $this->Identity: isLoggedIn(), get('email') i sl. u šablonima.
+        $this->addHelper('Authentication.Identity');
+
+        // Bootstrap 5 šabloni za forme (config/app_form.php).
+        $this->addHelper('Form', ['templates' => 'app_form']);
+
+        // Bootstrap 5 paginacija (config/app_paginator.php).
+        $this->addHelper('Paginator', ['templates' => 'app_paginator']);
     }
 }
