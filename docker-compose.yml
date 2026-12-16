@@ -1,0 +1,48 @@
+services:
+  web:
+    build: .
+    # Pri svakom pokretanju podesi prava nad tmp/ i logs/ (Apache radi kao www-data)
+    command: >
+      sh -c "mkdir -p tmp/cache/models tmp/cache/persistent tmp/cache/views tmp/sessions tmp/tests logs
+      && chown -R www-data:www-data tmp logs
+      && exec apache2-foreground"
+    ports:
+      - "8080:80"
+    volumes:
+      - .:/var/www/html
+    environment:
+      DEBUG: "true"
+      DATABASE_URL: "mysql://${DB_USER:-tender}:${DB_PASSWORD:-tender}@db/${DB_NAME:-tender_radar}?encoding=utf8mb4&timezone=UTC"
+      DATABASE_TEST_URL: "mysql://${DB_USER:-tender}:${DB_PASSWORD:-tender}@db/${DB_NAME:-tender_radar}_test?encoding=utf8mb4&timezone=UTC"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-tender_radar}
+      MYSQL_USER: ${DB_USER:-tender}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-tender}
+    ports:
+      - "3307:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  adminer:
+    image: adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      - db
+
+volumes:
+  db_data:

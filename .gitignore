@@ -1,25 +1,26 @@
-# CakePHP 3
-
-/vendor/*
-/config/app.php
-
-/tmp/cache/models/*
-!/tmp/cache/models/empty
-/tmp/cache/persistent/*
-!/tmp/cache/persistent/empty
-/tmp/cache/views/*
-!/tmp/cache/views/empty
-/tmp/sessions/*
-!/tmp/sessions/empty
-/tmp/tests/*
-!/tmp/tests/empty
-
+# CakePHP 5
+/vendor/
+/config/app_local.php
+/config/.env
 /logs/*
-!/logs/empty
+!/logs/.gitkeep
+/tmp/*
+!/tmp/.gitkeep
+/webroot/uploads/*
+!/webroot/uploads/.gitkeep
 
-# CakePHP 2
+# Docker i lokalna konfiguracija
+.env
 
-/app/tmp/*
-/app/Config/core.php
-/app/Config/database.php
-/vendors/*
+# Composer
+composer.phar
+
+# Alati i IDE
+.phpunit.result.cache
+.phpunit.cache/
+.phpcs-cache
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
