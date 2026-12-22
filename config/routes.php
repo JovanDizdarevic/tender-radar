@@ -49,6 +49,15 @@ return function (RouteBuilder $routes): void {
      */
     $routes->setRouteClass(DashedRoute::class);
 
+    /*
+     * Administracija: /admin/companies, /admin/tenders (samo za administratore).
+     * Mora da bude pre scope-a '/', da fallback rute ne bi "pojele" /admin.
+     */
+    $routes->prefix('Admin', function (RouteBuilder $builder): void {
+        $builder->connect('/', ['controller' => 'Companies', 'action' => 'index']);
+        $builder->fallbacks();
+    });
+
     $routes->scope('/', function (RouteBuilder $builder): void {
         /*
          * Here, we are connecting '/' (base path) to a controller called 'Pages',

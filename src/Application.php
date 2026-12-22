@@ -117,7 +117,9 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
      */
     public function getAuthenticationService(ServerRequestInterface $request): AuthenticationServiceInterface
     {
-        $loginUrl = Router::url(['controller' => 'Users', 'action' => 'login']);
+        // 'prefix' => false: adresa prijave ne sme da nasledi prefiks Admin kad se
+        // zahtev odnosi na /admin stranicu.
+        $loginUrl = Router::url(['prefix' => false, 'controller' => 'Users', 'action' => 'login']);
 
         $service = new AuthenticationService();
         $service->setConfig([

@@ -3,8 +3,12 @@ declare(strict_types=1);
 
 namespace App\Model\Table;
 
+use ArrayObject;
+use Cake\Event\EventInterface;
 use Cake\ORM\Query\SelectQuery;
+use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
+use Cake\Validation\Validator;
 
 /**
  * Firme i naručioci tendera.
@@ -39,6 +43,89 @@ class CompaniesTable extends Table
         $this->hasMany('Tenders', [
             'foreignKey' => 'contracting_authority_id',
         ]);
+    }
+
+    /**
+     * Čisti podatke iz forme pre validacije: skida razmake sa krajeva, a prazna
+     * neobavezna polja pretvara u NULL (da se u bazi ne čuva prazan string).
+     *
+     * @param \Cake\Event\EventInterface $event Događaj.
+     * @param \ArrayObject $data Podaci iz forme.
+     * @param \ArrayObject $options Opcije.
+     * @return void
+     */
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
+    {
+        foreach (['name', 'city', 'address', 'website'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field])) {
+                $data[$field] = trim($data[$field]);
+            }
+        }
+        foreach (['address', 'website'] as $field) {
+            if (isset($data[$field]) && $data[$field] === '') {
+                $data[$field] = null;
+            }
+        }
+    }
+
+    /**
+     * @param \Cake\Validation\Validator $validator Validator.
+     * @return \Cake\Validation\Validator
+     */
+    public function validationDefault(Validator $validator): Validator
+    {
+        $validator
+            ->requirePresence('name', 'create', 'Naziv je obavezan.')
+            ->notEmptyString('name', 'Naziv je obavezan.')
+            ->maxLength('name', 255, 'Naziv može imati najviše 255 karaktera.');
+
+        $validator
+            ->requirePresence('type', 'create', 'Izaberite tip.')
+            ->notEmptyString('type', 'Izaberite tip.')
+            ->inList('type', array_keys(self::TYPES), 'Nepoznat tip.');
+
+        $validator
+            ->requirePresence('industry_id', 'create', 'Izaberite delatnost.')
+            ->notEmptyString('industry_id', 'Izaberite delatnost.')
+            ->integer('industry_id', 'Izaberite delatnost.');
+
+        $validator
+            ->requirePresence('city', 'create', 'Grad je obavezan.')
+            ->notEmptyString('city', 'Grad je obavezan.')
+            ->maxLength('city', 100, 'Grad može imati najviše 100 karaktera.');
+
+        $validator
+            ->allowEmptyString('address')
+            ->maxLength('address', 255, 'Adresa može imati najviše 255 karaktera.');
+
+        $validator
+            ->allowEmptyString('employees')
+            ->integer('employees', 'Broj zaposlenih mora biti ceo broj.')
+            ->greaterThanOrEqual('employees', 0, 'Broj zaposlenih ne može biti negativan.');
+
+        $validator
+            ->allowEmptyString('website')
+            ->maxLength('website', 255, 'Sajt može imati najviše 255 karaktera.')
+            ->add('website', 'httpScheme', [
+                'rule' => fn($value): bool => is_string($value) && preg_match('~^https?://\S+$~i', $value) === 1,
+                'message' => 'Sajt mora da počinje sa http:// ili https://.',
+            ]);
+
+        return $validator;
+    }
+
+    /**
+     * @param \Cake\ORM\RulesChecker $rules Pravila.
+     * @return \Cake\ORM\RulesChecker
+     */
+    public function buildRules(RulesChecker $rules): RulesChecker
+    {
+        $rules->add(
+            $rules->existsIn('industry_id', 'Industries', 'Izabrana delatnost ne postoji.'),
+            ['errorField' => 'industry_id'],
+        );
+
+        return $rules;
     }
 
     /**

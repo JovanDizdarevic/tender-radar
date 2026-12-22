@@ -3,8 +3,13 @@ declare(strict_types=1);
 
 namespace App\Model\Table;
 
+use ArrayObject;
+use Cake\Datasource\EntityInterface;
+use Cake\Event\EventInterface;
 use Cake\ORM\Query\SelectQuery;
+use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
+use Cake\Validation\Validator;
 use DateTimeImmutable;
 
 /**
@@ -18,6 +23,9 @@ class TendersTable extends Table
         'closed' => 'Zatvoren',
         'awarded' => 'Dodeljen',
     ];
+
+    /** Dozvoljene valute. */
+    public const CURRENCIES = ['RSD', 'EUR'];
 
     /**
      * @param array<string, mixed> $config Konfiguracija.
@@ -43,6 +51,148 @@ class TendersTable extends Table
             'foreignKey' => 'contracting_authority_id',
             'joinType' => 'INNER',
         ]);
+    }
+
+    /**
+     * Čisti podatke iz forme pre validacije (razmaci sa krajeva, prazan opis = NULL).
+     *
+     * @param \Cake\Event\EventInterface $event Događaj.
+     * @param \ArrayObject $data Podaci iz forme.
+     * @param \ArrayObject $options Opcije.
+     * @return void
+     */
+    public function beforeMarshal(EventInterface $event, ArrayObject $data, ArrayObject $options): void
+    {
+        foreach (['title', 'description', 'city', 'estimated_value'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field])) {
+                $data[$field] = trim($data[$field]);
+            }
+        }
+        if (isset($data['description']) && $data['description'] === '') {
+            $data['description'] = null;
+        }
+        // Zarez kao decimalni separator ("1500,50") se prihvata kao tačka.
+        if (isset($data['estimated_value']) && is_string($data['estimated_value'])) {
+            $data['estimated_value'] = str_replace(',', '.', $data['estimated_value']);
+        }
+    }
+
+    /**
+     * @param \Cake\Validation\Validator $validator Validator.
+     * @return \Cake\Validation\Validator
+     */
+    public function validationDefault(Validator $validator): Validator
+    {
+        $validator
+            ->requirePresence('title', 'create', 'Naslov je obavezan.')
+            ->notEmptyString('title', 'Naslov je obavezan.')
+            ->maxLength('title', 255, 'Naslov može imati najviše 255 karaktera.');
+
+        $validator
+            ->allowEmptyString('description')
+            ->maxLength('description', 20000, 'Opis je predugačak.');
+
+        $validator
+            ->requirePresence('contracting_authority_id', 'create', 'Izaberite naručioca.')
+            ->notEmptyString('contracting_authority_id', 'Izaberite naručioca.')
+            ->integer('contracting_authority_id', 'Izaberite naručioca.');
+
+        $validator
+            ->requirePresence('industry_id', 'create', 'Izaberite delatnost.')
+            ->notEmptyString('industry_id', 'Izaberite delatnost.')
+            ->integer('industry_id', 'Izaberite delatnost.');
+
+        $validator
+            ->requirePresence('city', 'create', 'Grad je obavezan.')
+            ->notEmptyString('city', 'Grad je obavezan.')
+            ->maxLength('city', 100, 'Grad može imati najviše 100 karaktera.');
+
+        $validator
+            ->requirePresence('estimated_value', 'create', 'Vrednost je obavezna.')
+            ->notEmptyString('estimated_value', 'Vrednost je obavezna.')
+            ->numeric('estimated_value', 'Vrednost mora biti broj.')
+            ->greaterThanOrEqual('estimated_value', 0, 'Vrednost ne može biti negativna.')
+            ->lessThan('estimated_value', 1000000000000, 'Vrednost je prevelika.');
+
+        $validator
+            ->requirePresence('currency', 'create', 'Izaberite valutu.')
+            ->notEmptyString('currency', 'Izaberite valutu.')
+            ->inList('currency', self::CURRENCIES, 'Nepoznata valuta.');
+
+        $validator
+            ->requirePresence('published_at', 'create', 'Datum objave je obavezan.')
+            ->notEmptyDateTime('published_at', 'Datum objave je obavezan.')
+            // Ne koristi se Validator::dateTime(): ono traži razmak između datuma i
+            // vremena, a polje datetime-local šalje "2026-12-20T10:00".
+            ->add('published_at', 'validDateTime', [
+                'rule' => fn($value): bool => is_string($value) && strtotime($value) !== false,
+                'message' => 'Unesite ispravan datum objave.',
+            ]);
+
+        $validator
+            ->requirePresence('deadline_at', 'create', 'Rok je obavezan.')
+            ->notEmptyDateTime('deadline_at', 'Rok je obavezan.')
+            ->add('deadline_at', 'validDateTime', [
+                'rule' => fn($value): bool => is_string($value) && strtotime($value) !== false,
+                'message' => 'Unesite ispravan rok.',
+            ])
+            ->add('deadline_at', 'afterPublished', [
+                'rule' => function ($value, array $context): bool {
+                    $published = $context['data']['published_at'] ?? null;
+                    if (!is_string($value) || !is_string($published)) {
+                        return true; // ostale provere prijavljuju neispravan unos
+                    }
+                    $deadlineTs = strtotime($value);
+                    $publishedTs = strtotime($published);
+                    if ($deadlineTs === false || $publishedTs === false) {
+                        return true;
+                    }
+
+                    return $deadlineTs > $publishedTs;
+                },
+                'message' => 'Rok mora biti posle datuma objave.',
+            ]);
+
+        $validator
+            ->requirePresence('status', 'create', 'Izaberite status.')
+            ->notEmptyString('status', 'Izaberite status.')
+            ->inList('status', array_keys(self::STATUSES), 'Nepoznat status.');
+
+        return $validator;
+    }
+
+    /**
+     * @param \Cake\ORM\RulesChecker $rules Pravila.
+     * @return \Cake\ORM\RulesChecker
+     */
+    public function buildRules(RulesChecker $rules): RulesChecker
+    {
+        $rules->add(
+            $rules->existsIn('industry_id', 'Industries', 'Izabrana delatnost ne postoji.'),
+            ['errorField' => 'industry_id'],
+        );
+
+        // Naručilac mora da postoji i da bude firma tipa 'authority'.
+        $rules->add(
+            function (EntityInterface $entity): bool {
+                $authority = $this->Authorities->find()
+                    ->select(['Authorities.id'])
+                    ->where([
+                        'Authorities.id' => $entity->get('contracting_authority_id'),
+                        'Authorities.type' => 'authority',
+                    ])
+                    ->first();
+
+                return $authority !== null;
+            },
+            'authorityType',
+            [
+                'errorField' => 'contracting_authority_id',
+                'message' => 'Izaberite naručioca (firma tipa "Naručilac").',
+            ],
+        );
+
+        return $rules;
     }
 
     /**
